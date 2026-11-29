@@ -1,5 +1,5 @@
 import {FastifyPluginCallback} from "fastify";
-import {AndOperator, FindAndCountOptions, Op, OrOperator, Sequelize, WhereAttributeHash} from "sequelize";
+import {FindAndCountOptions, Op, Sequelize, WhereAttributeHash} from "sequelize";
 
 import {DBSchema} from "~/model/db";
 import {PaginateReplyType} from "~/model/rest-api/pagination";
@@ -37,8 +37,7 @@ const plugin: FastifyPluginCallback<PluginOptions> = async function (app, {db, s
                 throw app.httpErrors.badRequest("tsRange filter is no longer supported");
             }
 
-            const demoWhere: WhereAttributeHash<DBSchema.Demo.Schema> | AndOperator<DBSchema.Demo.Schema> | OrOperator<DBSchema.Demo.Schema> = {};
-            const mapWhere: WhereAttributeHash<DBSchema.SpringMap.Schema> | AndOperator<DBSchema.SpringMap.Schema> | OrOperator<DBSchema.SpringMap.Schema> = {};
+            const demoWhere: WhereAttributeHash<DBSchema.Demo.Instance> = {};
 
             if (preset !== undefined) {
                 demoWhere.preset = preset;
@@ -80,7 +79,19 @@ const plugin: FastifyPluginCallback<PluginOptions> = async function (app, {db, s
             }
 
             if (maps) {
-                mapWhere.scriptName = {[Op.or]: maps};
+                // Constant map ids let Postgres use the (mapId, startTime) index for rare maps, which a condition on the
+                // joined Maps row doesn't
+                const mapIds = (await db.schema.map.findAll({
+                    attributes: ["id"],
+                    where: {
+                        scriptName: {
+                            [Op.in]: maps
+                        }
+                    },
+                    raw: true
+                })).map(map => map.id);
+
+                demoWhere.mapId = {[Op.in]: mapIds};
             }
 
             const query: FindAndCountOptions<DBSchema.Demo.Schema> = {
@@ -94,7 +105,7 @@ const plugin: FastifyPluginCallback<PluginOptions> = async function (app, {db, s
                     {
                         model: db.schema.map,
                         attributes: ["fileName", "scriptName"],
-                        where: mapWhere,
+                        required: true,
                     },
                     {
                         model: db.schema.allyTeam, // TODO: only include total player counts instead of objects
