@@ -7,9 +7,7 @@ import {replaysQuerySchema, ReplaysQueryType} from "~/model/rest-api/replays";
 import {PluginOptions} from "~/rest-api";
 import {isTuple} from "~/utils/tuple-check";
 
-const plugin: FastifyPluginCallback<PluginOptions> = async function (app, {db, redis, schemaManager}) {
-    const playerNameToUserIdsMap: { [username: string]: number[] } = {};
-
+const plugin: FastifyPluginCallback<PluginOptions> = async function (app, {db, schemaManager}) {
     app.route<{ Querystring: ReplaysQueryType; Reply: PaginateReplyType<DBSchema.Demo.Schema> }>({
         method: "GET",
         url: "/replays",
@@ -167,14 +165,16 @@ const plugin: FastifyPluginCallback<PluginOptions> = async function (app, {db, r
     }
 
     async function getPlayerDemoIds(players: string[]) {
-        let userIds: number[] = [];
-        for (const name of players) {
-            const userIdsForPlayerName = await getUserIdsForPlayerName(name);
-            if (userIdsForPlayerName !== undefined) {
-                userIds.push(...userIdsForPlayerName);
-            }
-        }
-        userIds = Array.from(new Set(userIds));
+        const users = await db.schema.user.findAll({
+            attributes: ["id"],
+            where: {
+                username: {
+                    [Op.in]: players
+                }
+            },
+            raw: true
+        });
+        const userIds = Array.from(new Set(users.map(user => user.id)));
 
         const foundDemos = await db.schema.demo.findAll({
             attributes: ["id"],
@@ -198,26 +198,6 @@ const plugin: FastifyPluginCallback<PluginOptions> = async function (app, {db, r
         });
 
         return foundDemos.map(demo => demo.id);
-    }
-
-    async function getUserIdsForPlayerName(playerName: string): Promise<number[] | undefined> {
-        const userIds = playerNameToUserIdsMap[playerName];
-
-        if (userIds === undefined) {
-            const userLookupStr = await redis.get("users");
-            if (userLookupStr) {
-                const users = JSON.parse(userLookupStr) as Array<{ id: number, username: string, countryCode: string }>;
-                for (const user of users) {
-                    if (!playerNameToUserIdsMap[user.username]) {
-                        playerNameToUserIdsMap[user.username] = [];
-                    }
-                    playerNameToUserIdsMap[user.username].push(user.id);
-                }
-                return playerNameToUserIdsMap[playerName];
-            }
-        }
-
-        return userIds;
     }
 };
 
