@@ -16,6 +16,8 @@ export interface DemoProcessConfig extends FileProcessorConfig {
 
 export class DemoProcessor extends FileProcessor {
     public onDemoProcessed: Signal<DBSchema.Demo.Instance> = new Signal();
+    /** Dispatched after a processed demo created a user or changed a user's username or countryCode */
+    public onUsersChanged: Signal<void> = new Signal();
 
     protected db: Database;
     protected sldbClient?: SLDBClient;
@@ -130,14 +132,17 @@ export class DemoProcessor extends FileProcessor {
             allyTeams[allyTeam.allyTeamId] = allyTeam;
         }
 
+        let usersChanged = false;
+
         const playerAndSpecs: Array<DemoModel.Info.Player | DemoModel.Info.Spectator> = [...demoData.info.players, ...demoData.info.spectators];
         for (const playerOrSpecData of playerAndSpecs) {
             let user: DBSchema.User.Instance | undefined;
+            let userCreated: boolean;
 
             const sldbTrueSkillData = sldbMatchData?.players.find(player => player.accountId === playerOrSpecData.userId);
 
             if (playerOrSpecData.userId !== undefined) {
-                [ user ] = await this.db.schema.user.findOrCreate({
+                [ user, userCreated ] = await this.db.schema.user.findOrCreate({
                     where: { id: playerOrSpecData.userId },
                     defaults: {
                         id: playerOrSpecData.userId,
@@ -163,6 +168,11 @@ export class DemoProcessor extends FileProcessor {
                     user.trueSkill = sldbTrueSkillData.skills.after.estimated;
                     user.skillUncertainty = sldbTrueSkillData.skills.after.uncertainty;
                     user.privacyMode = sldbTrueSkillData.privacyMode === 1;
+                }
+
+                // The cached users list (MemoryStore) only holds id, username and countryCode
+                if (userCreated || user.changed("username") || user.changed("countryCode")) {
+                    usersChanged = true;
                 }
 
                 await user.save();
@@ -233,6 +243,10 @@ export class DemoProcessor extends FileProcessor {
         }
 
         this.onDemoProcessed.dispatch(demo);
+
+        if (usersChanged) {
+            this.onUsersChanged.dispatch();
+        }
     }
 
     protected async getSLDBMatchData(matchId: string): Promise<SLDBModel.MatchResult> {

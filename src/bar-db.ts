@@ -67,7 +67,7 @@ export class BARDB {
             sldbConfig: this.config.sldb
         });
 
-        this.demoProcessor.onDemoProcessed.add(() => {
+        this.demoProcessor.onUsersChanged.add(() => {
             this.memoryStore?.saveUsersToMemory();
         });
 
