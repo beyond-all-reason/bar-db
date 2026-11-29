@@ -37,6 +37,7 @@ export class RestAPI {
         this.config.db.syncModel = false;
         this.config.db.createSchemaDiagram = false;
         this.config.db.initMemoryStore = false;
+        this.config.db.statementTimeoutMs = 55000;
 
         this.db = new Database(config.db);
 

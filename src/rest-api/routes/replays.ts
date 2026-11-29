@@ -130,6 +130,10 @@ const plugin: FastifyPluginCallback<PluginOptions> = async function (app, {db, s
                 return {totalResults, page, limit, data};
             } catch (err) {
                 console.log(err);
+                // 57014 = query_canceled, raised when the statement_timeout is hit
+                if ((err as { parent?: { code?: string } }).parent?.code === "57014") {
+                    throw app.httpErrors.serviceUnavailable("Search took too long, try narrowing it down");
+                }
                 throw err;
             }
         }

@@ -67,7 +67,8 @@ export class Database {
             port: this.config.port,
             username: this.config.username,
             password: this.config.password,
-            database: "bar"
+            database: "bar",
+            dialectOptions: this.config.statementTimeoutMs ? { statement_timeout: this.config.statementTimeoutMs } : undefined
         });
 
         try {

@@ -12,6 +12,7 @@ export interface BARDBConfig {
         alterDbSchema: boolean;
         syncModel: boolean;
         initMemoryStore: boolean;
+        statementTimeoutMs?: number;
     };
     redis: {
         host: string;
