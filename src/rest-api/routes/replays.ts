@@ -32,6 +32,11 @@ const plugin: FastifyPluginCallback<PluginOptions> = async function (app, {db, s
                 computeTotalResults,
             } = request.query;
 
+            // Unsupported filters are rejected, not ignored, so clients sending them notice instead of getting unfiltered results
+            if (tsRange !== undefined) {
+                throw app.httpErrors.badRequest("tsRange filter is no longer supported");
+            }
+
             const demoWhere: WhereAttributeHash<DBSchema.Demo.Schema> | AndOperator<DBSchema.Demo.Schema> | OrOperator<DBSchema.Demo.Schema> = {};
             const mapWhere: WhereAttributeHash<DBSchema.SpringMap.Schema> | AndOperator<DBSchema.SpringMap.Schema> | OrOperator<DBSchema.SpringMap.Schema> = {};
 
@@ -70,24 +75,8 @@ const plugin: FastifyPluginCallback<PluginOptions> = async function (app, {db, s
                 }
             }
 
-            const demoIds: Array<string[] | ReturnType<typeof Sequelize.literal>> = [];
-
-            if (tsRange) {
-                const tsRangeDemoIds = await getTrueSkillDemoIds(tsRange[0], tsRange[1]);
-                demoIds.push(tsRangeDemoIds);
-            }
-
             if (players) {
-                const playerDemoIds = await playerDemoIdsSubquery(players);
-                demoIds.push(playerDemoIds);
-            }
-
-            if (demoIds.length) {
-                demoWhere.id = {
-                    [Op.and]: demoIds.map((ids) => {
-                        return {[Op.in]: ids};
-                    })
-                };
+                demoWhere.id = {[Op.in]: await playerDemoIdsSubquery(players)};
             }
 
             if (maps) {
@@ -145,24 +134,6 @@ const plugin: FastifyPluginCallback<PluginOptions> = async function (app, {db, s
             }
         }
     });
-
-    async function getTrueSkillDemoIds(trueSkillMin: number, trueSkillMax: number) {
-        const foundDemos = await db.schema.demo.findAll({
-            attributes: ["id"],
-            include: [{
-                model: db.schema.allyTeam,
-                attributes: [],
-                include: [{
-                    model: db.schema.player,
-                    attributes: []
-                }]
-            }],
-            group: ["Demo.id"],
-            having: Sequelize.literal(`COUNT(*) = COUNT(CASE WHEN "AllyTeams->Players"."trueSkill" BETWEEN ${trueSkillMin} AND ${trueSkillMax} THEN 1 END)`)
-        });
-
-        return foundDemos.map(demo => demo.id);
-    }
 
     async function playerDemoIdsSubquery(players: string[]) {
         const users = await db.schema.user.findAll({
