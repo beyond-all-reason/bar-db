@@ -70,7 +70,7 @@ const plugin: FastifyPluginCallback<PluginOptions> = async function (app, {db, s
                 }
             }
 
-            const demoIds: string[][] = [];
+            const demoIds: Array<string[] | ReturnType<typeof Sequelize.literal>> = [];
 
             if (tsRange) {
                 const tsRangeDemoIds = await getTrueSkillDemoIds(tsRange[0], tsRange[1]);
@@ -78,7 +78,7 @@ const plugin: FastifyPluginCallback<PluginOptions> = async function (app, {db, s
             }
 
             if (players) {
-                const playerDemoIds = await getPlayerDemoIds(players);
+                const playerDemoIds = await playerDemoIdsSubquery(players);
                 demoIds.push(playerDemoIds);
             }
 
@@ -164,7 +164,7 @@ const plugin: FastifyPluginCallback<PluginOptions> = async function (app, {db, s
         return foundDemos.map(demo => demo.id);
     }
 
-    async function getPlayerDemoIds(players: string[]) {
+    async function playerDemoIdsSubquery(players: string[]) {
         const users = await db.schema.user.findAll({
             attributes: ["id"],
             where: {
@@ -176,28 +176,23 @@ const plugin: FastifyPluginCallback<PluginOptions> = async function (app, {db, s
         });
         const userIds = Array.from(new Set(users.map(user => user.id)));
 
-        const foundDemos = await db.schema.demo.findAll({
-            attributes: ["id"],
-            include: [{
-                model: db.schema.allyTeam,
-                attributes: [],
-                include: [{
-                    model: db.schema.player,
-                    attributes: [],
-                    right: true,
-                    where: {
-                        userId: {
-                            [Op.in]: userIds
-                        }
-                    }
-                }],
-                required: true
-            }],
-            group: ["Demo.id"],
-            having: Sequelize.literal(`COUNT(*) >= ${players.length}`)
-        });
+        if (userIds.length === 0) {
+            return [];
+        }
 
-        return foundDemos.map(demo => demo.id);
+        if (!userIds.every(id => Number.isInteger(id))) {
+            throw new Error("Unexpected non-integer user id");
+        }
+
+        // A subquery, so the matching demo ids stay in Postgres
+        return Sequelize.literal(`(
+            SELECT "PlayerFilterAllyTeams"."demoId"
+            FROM "AllyTeams" AS "PlayerFilterAllyTeams"
+            INNER JOIN "Players" AS "PlayerFilterPlayers" ON "PlayerFilterAllyTeams"."id" = "PlayerFilterPlayers"."allyTeamId"
+            WHERE "PlayerFilterPlayers"."userId" IN (${userIds.join(", ")})
+            GROUP BY "PlayerFilterAllyTeams"."demoId"
+            HAVING COUNT(*) >= ${players.length}
+        )`);
     }
 };
 
