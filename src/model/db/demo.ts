@@ -94,6 +94,7 @@ export namespace Demo {
     export const sequelizeOptions: ModelOptions = {
         indexes: [
             { fields: ["startTime"] },
+            { name: "demos_map_id_start_time", fields: ["mapId", "startTime"] },
         ]
     };
 }
