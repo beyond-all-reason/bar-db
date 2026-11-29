@@ -141,6 +141,13 @@ export class Database {
             await this.schema.balanceChangeAuthor.sync({ alter: this.config.alterDbSchema });
             await this.schema.balanceChange.sync({ alter: this.config.alterDbSchema });
             await this.schema.balanceChangeUnitDef.sync({ alter: this.config.alterDbSchema });
+
+            // Altering a column's type makes Postgres drop its statistics, which leaves queries with bad plans
+            if (this.config.alterDbSchema) {
+                for (const model of Object.values(this.schema)) {
+                    await this.sequelize.query(`ANALYZE "${model.tableName}"`);
+                }
+            }
         }
 
         if (this.config.createSchemaDiagram) {
