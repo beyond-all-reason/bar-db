@@ -19,8 +19,8 @@ export const replaysQuerySchema = paginateQuerySchema(Type.Object({
         ])
     ),
     reported: Type.Optional(Type.Boolean()),
-    players: Type.Optional(Type.Array(Type.String())),
-    maps: Type.Optional(Type.Array(Type.String())),
+    players: Type.Optional(Type.Array(Type.String(), { maxItems: 10 })),
+    maps: Type.Optional(Type.Array(Type.String(), { maxItems: 20 })),
     date: Type.Optional(
         Type.Union([
             Type.Tuple([
