@@ -1,6 +1,5 @@
 import { randomBytes } from "crypto";
 import { promises as fs } from "fs";
-import Redis from "ioredis";
 import * as path from "path";
 import { promisify } from "util";
 import { gzip } from "zlib";
@@ -11,18 +10,10 @@ const gzipAsync = promisify(gzip);
 
 export class MemoryStore {
     protected db: Database;
-    protected redis: Redis;
     protected dir: string;
 
-    constructor(db: Database, redisOpts: { host: string; port: number }, dir: string) {
+    constructor(db: Database, dir: string) {
         this.db = db;
-        this.redis = new Redis({
-            host: redisOpts.host,
-            port: redisOpts.port,
-            retryStrategy: (times) => {
-                throw "Could not connect to Redis";
-            },
-        });
         this.dir = dir;
     }
 
@@ -30,10 +21,6 @@ export class MemoryStore {
         await fs.mkdir(this.dir, { recursive: true });
         await this.saveUsersToMemory();
         await this.saveMapsToMemory();
-    }
-
-    public async get(key: string) {
-        return await this.redis.get(key);
     }
 
     public async saveUsersToMemory() {
@@ -45,9 +32,7 @@ export class MemoryStore {
             order: [["username", "ASC"]],
         });
 
-        const usersJson = JSON.stringify(results);
-        await this.redis.set("users", usersJson);
-        await this.writeJsonFile("users.json", usersJson);
+        await this.writeJsonFile("users.json", JSON.stringify(results));
 
         console.timeEnd("save users to memory");
     }
@@ -60,9 +45,7 @@ export class MemoryStore {
             attributes: ["id", "scriptName", "fileName"],
         });
 
-        const mapsJson = JSON.stringify(results);
-        await this.redis.set("maps", mapsJson);
-        await this.writeJsonFile("maps.json", mapsJson);
+        await this.writeJsonFile("maps.json", JSON.stringify(results));
 
         console.timeEnd("save maps to memory");
     }

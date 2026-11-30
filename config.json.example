@@ -17,10 +17,6 @@
         "syncModel": true,
         "initMemoryStore": true
     },
-    "redis": {
-        "host": "172.17.0.3",
-        "port": 6379
-    },
     "lobby": {
         "host": "server4.beyondallreason.info",
         "port": 8200,

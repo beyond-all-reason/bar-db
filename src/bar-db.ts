@@ -76,7 +76,7 @@ export class BARDB {
         }
 
         if (this.config.db.initMemoryStore) {
-            this.memoryStore = new MemoryStore(this.db, this.config.redis, this.config.memoryStoreDir);
+            this.memoryStore = new MemoryStore(this.db, this.config.memoryStoreDir);
         }
     }
 
