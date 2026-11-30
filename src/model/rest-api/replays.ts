@@ -8,6 +8,7 @@ export enum ReplayPreset {
 }
 
 export const replaysQuerySchema = paginateQuerySchema(Type.Object({
+    limit: Type.Optional(Type.Integer({ maximum: 250 })),
     preset: Type.Optional(Type.Array(Type.Enum(ReplayPreset))),
     endedNormally: Type.Optional(Type.Boolean()),
     hasBots: Type.Optional(Type.Boolean()),

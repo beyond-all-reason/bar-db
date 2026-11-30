@@ -7,6 +7,8 @@ import {replaysQuerySchema, ReplaysQueryType} from "~/model/rest-api/replays";
 import {PluginOptions} from "~/rest-api";
 import {isTuple} from "~/utils/tuple-check";
 
+const MAX_OFFSET = 10000;
+
 const plugin: FastifyPluginCallback<PluginOptions> = async function (app, {db, schemaManager}) {
     app.route<{ Querystring: ReplaysQueryType; Reply: PaginateReplyType<DBSchema.Demo.Schema> }>({
         method: "GET",
@@ -30,6 +32,11 @@ const plugin: FastifyPluginCallback<PluginOptions> = async function (app, {db, s
                 reported,
                 tsRange,
             } = request.query;
+
+            // OFFSET makes Postgres read and discard every row before the page, so deep pages get slow
+            if ((page - 1) * limit >= MAX_OFFSET) {
+                throw app.httpErrors.badRequest(`Only the first ${MAX_OFFSET} results can be paged through, use the date filter to narrow down the search`);
+            }
 
             // Unsupported filters are rejected, not ignored, so clients sending them notice instead of getting unfiltered results
             if (tsRange !== undefined) {
