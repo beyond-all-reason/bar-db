@@ -51,7 +51,7 @@ export class RestAPI {
 
         this.teiserverService = new TeiserverService(this.config);
 
-        this.lobbyService = new LobbyService(config.lobby, this.redis);
+        this.lobbyService = new LobbyService(config.lobby, this.db);
     }
 
     public async init() {
