@@ -8,7 +8,7 @@ import Redis from "ioredis";
 import * as path from "path";
 const { JsonSchemaManager } = require("@alt3/sequelize-to-json-schemas");
 
-import { BARDBConfig } from "~/bar-db-config";
+import { BARDBConfig, defaultBARDBConfig } from "~/bar-db-config";
 import { Database } from "~/database";
 import { LobbyService } from "~/rest-api/lobby-service";
 import { TeiserverService } from "~/rest-api/teiserver-service";
@@ -38,6 +38,7 @@ export class RestAPI {
         this.config.db.createSchemaDiagram = false;
         this.config.db.initMemoryStore = false;
         this.config.db.statementTimeoutMs = 55000;
+        this.config.memoryStoreDir = this.config.memoryStoreDir ?? defaultBARDBConfig.memoryStoreDir;
 
         this.db = new Database(config.db);
 

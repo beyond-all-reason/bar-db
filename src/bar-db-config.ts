@@ -47,6 +47,8 @@ export interface BARDBConfig {
     }
     mapsDir: string;
     demosDir: string;
+    /** Where the processor writes the cached users and maps lists that /cached-users and /cached-maps serve */
+    memoryStoreDir: string;
     objectStorage?: {
         authUrl: string;
         containerUrl: string;
@@ -100,6 +102,7 @@ export const defaultBARDBConfig: BARDBConfig = {
     },
     mapsDir: "/var/www/maps",
     demosDir: "/var/www/demos",
+    memoryStoreDir: "memory-store",
     storeDemos: "internal",
     storeMaps: "internal",
     apiPort: 3001,

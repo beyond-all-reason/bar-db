@@ -36,6 +36,7 @@
     },
     "mapsDir": "maps",
     "demosDir": "demos",
+    "memoryStoreDir": "memory-store",
     "storeDemos": "internal",
     "storeMaps": "internal",
     "apiPort": 3001,
