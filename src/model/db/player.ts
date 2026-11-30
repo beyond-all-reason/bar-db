@@ -64,7 +64,8 @@ export namespace Player {
     export const sequelizeOptions: ModelOptions = {
         indexes: [
             { fields: ["allyTeamId"] },
-            { fields: ["userId"] },
+            // allyTeamId is included so the replay search player filter can read it from the index alone
+            { name: "players_user_id_ally_team_id", fields: ["userId", "allyTeamId"] },
         ]
     };
 }

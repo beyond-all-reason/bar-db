@@ -92,8 +92,12 @@ export namespace Demo {
     };
 
     export const sequelizeOptions: ModelOptions = {
+        // The search indexes hold every column replay searches filter on, so Postgres can answer from the index
+        // without reading the table. That needs VACUUM to keep the visibility map current, which autovacuum only
+        // does for insert-only tables from Postgres 13, so older versions need a scheduled vacuumdb
         indexes: [
-            { fields: ["startTime"] },
+            { name: "demos_start_time_search", fields: ["startTime", "mapId", "preset", "hasBots", "gameEndedNormally", "durationMs", "id"] },
+            { name: "demos_id_search", fields: ["id", "startTime", "mapId", "preset", "hasBots", "gameEndedNormally", "durationMs"] },
             { name: "demos_map_id_start_time", fields: ["mapId", "startTime"] },
         ]
     };
