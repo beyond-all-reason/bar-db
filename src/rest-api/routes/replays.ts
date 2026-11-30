@@ -37,6 +37,10 @@ const plugin: FastifyPluginCallback<PluginOptions> = async function (app, {db, s
                 throw app.httpErrors.badRequest("tsRange filter is no longer supported");
             }
 
+            if (reported !== undefined) {
+                throw app.httpErrors.badRequest("reported filter is no longer supported");
+            }
+
             const demoWhere: WhereAttributeHash<DBSchema.Demo.Instance> = {};
 
             if (preset !== undefined) {
@@ -49,10 +53,6 @@ const plugin: FastifyPluginCallback<PluginOptions> = async function (app, {db, s
 
             if (hasBots !== undefined) {
                 demoWhere.hasBots = hasBots;
-            }
-
-            if (reported !== undefined) {
-                demoWhere.reported = reported;
             }
 
             const dateRange = dateRangeStr?.map(str => new Date(str)).sort((a, b) => a.valueOf() - b.valueOf());
