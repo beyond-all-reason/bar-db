@@ -1,5 +1,5 @@
 import {FastifyPluginCallback} from "fastify";
-import {FindAndCountOptions, Op, Sequelize, WhereAttributeHash} from "sequelize";
+import {FindOptions, Op, Sequelize, WhereAttributeHash} from "sequelize";
 
 import {DBSchema} from "~/model/db";
 import {PaginateReplyType} from "~/model/rest-api/pagination";
@@ -29,7 +29,6 @@ const plugin: FastifyPluginCallback<PluginOptions> = async function (app, {db, s
                 maps, players,
                 reported,
                 tsRange,
-                computeTotalResults,
             } = request.query;
 
             // Unsupported filters are rejected, not ignored, so clients sending them notice instead of getting unfiltered results
@@ -94,11 +93,10 @@ const plugin: FastifyPluginCallback<PluginOptions> = async function (app, {db, s
                 demoWhere.mapId = {[Op.in]: mapIds};
             }
 
-            const query: FindAndCountOptions<DBSchema.Demo.Schema> = {
+            const query: FindOptions<DBSchema.Demo.Schema> = {
                 offset: (page - 1) * limit,
                 limit,
                 attributes: ["id", "startTime", "durationMs"],
-                distinct: true,
                 where: demoWhere,
                 order: [["startTime", "DESC"]],
                 include: [
@@ -131,14 +129,9 @@ const plugin: FastifyPluginCallback<PluginOptions> = async function (app, {db, s
             };
 
             try {
-                let data, totalResults;
-                if (computeTotalResults) {
-                    ({count: totalResults, rows: data} = await db.schema.demo.findAndCountAll(query));
-                } else {
-                    data = await db.schema.demo.findAll(query);
-                    totalResults = -1;
-                }
-                return {totalResults, page, limit, data};
+                const data = await db.schema.demo.findAll(query);
+                // Counting all matches is too slow on large result sets, so the total is never computed
+                return {totalResults: -1, page, limit, data};
             } catch (err) {
                 console.log(err);
                 // 57014 = query_canceled, raised when the statement_timeout is hit
