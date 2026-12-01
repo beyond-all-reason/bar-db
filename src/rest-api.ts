@@ -34,7 +34,8 @@ export class RestAPI {
         this.config.db.syncModel = false;
         this.config.db.createSchemaDiagram = false;
         this.config.db.initMemoryStore = false;
-        this.config.db.statementTimeoutMs = 55000;
+        // The slowest normal searches (first search for a very prolific player) take about 3 s
+        this.config.db.statementTimeoutMs = 10000;
         this.config.memoryStoreDir = this.config.memoryStoreDir ?? defaultBARDBConfig.memoryStoreDir;
 
         this.db = new Database(config.db);
