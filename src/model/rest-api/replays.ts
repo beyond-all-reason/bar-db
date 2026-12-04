@@ -8,6 +8,7 @@ export enum ReplayPreset {
 }
 
 export const replaysQuerySchema = paginateQuerySchema(Type.Object({
+    limit: Type.Optional(Type.Integer({ maximum: 250 })),
     preset: Type.Optional(Type.Array(Type.Enum(ReplayPreset))),
     endedNormally: Type.Optional(Type.Boolean()),
     hasBots: Type.Optional(Type.Boolean()),
@@ -18,8 +19,8 @@ export const replaysQuerySchema = paginateQuerySchema(Type.Object({
         ])
     ),
     reported: Type.Optional(Type.Boolean()),
-    players: Type.Optional(Type.Array(Type.String())),
-    maps: Type.Optional(Type.Array(Type.String())),
+    players: Type.Optional(Type.Array(Type.String(), { maxItems: 10 })),
+    maps: Type.Optional(Type.Array(Type.String(), { maxItems: 20 })),
     date: Type.Optional(
         Type.Union([
             Type.Tuple([
@@ -37,7 +38,6 @@ export const replaysQuerySchema = paginateQuerySchema(Type.Object({
             Type.Number()
         ])
     ),
-    computeTotalResults: Type.Boolean({ default: false }),
 }));
 
 export type ReplaysQueryType = Static<typeof replaysQuerySchema>;

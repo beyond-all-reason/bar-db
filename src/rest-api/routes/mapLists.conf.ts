@@ -2,7 +2,7 @@ import { FastifyPluginCallback } from "fastify";
 import { PluginOptions } from "~/rest-api";
 import { GoogleSpreadsheet } from "google-spreadsheet";
 
-const plugin: FastifyPluginCallback<PluginOptions> = async function(app, { config, db, redis }) {
+const plugin: FastifyPluginCallback<PluginOptions> = async function(app, { config, db }) {
     app.route({
         method: "GET",
         url: "/mapLists.conf",

@@ -59,6 +59,8 @@ export namespace AllyTeam {
     export const sequelizeOptions: ModelOptions = {
         indexes: [
             { fields: ["demoId"] },
+            // Lets the replay search player filter get demoId from the index alone
+            { name: "ally_teams_id_demo_id", fields: ["id", "demoId"] },
         ]
     };
 }

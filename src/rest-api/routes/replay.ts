@@ -6,7 +6,7 @@ import { replayParamsSchema, ReplayParamsType } from "~/model/rest-api/replay";
 import { PluginOptions } from "~/rest-api";
 const { JsonSchema7Strategy } = require('@alt3/sequelize-to-json-schemas');
 
-const plugin: FastifyPluginCallback<PluginOptions> = async function(app, { db, redis, schemaManager }) {
+const plugin: FastifyPluginCallback<PluginOptions> = async function(app, { db, schemaManager }) {
     // const replayResponseSchema = schemaManager.generate(db.schema.demo, new JsonSchema7Strategy(), {
     // });
 

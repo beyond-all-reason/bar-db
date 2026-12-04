@@ -67,7 +67,8 @@ export class Database {
             port: this.config.port,
             username: this.config.username,
             password: this.config.password,
-            database: "bar"
+            database: "bar",
+            dialectOptions: this.config.statementTimeoutMs ? { statement_timeout: this.config.statementTimeoutMs } : undefined
         });
 
         try {
@@ -94,7 +95,7 @@ export class Database {
             user: this.sequelize.define<DBSchema.User.Instance>("User", DBSchema.User.sequelizeDefinition, DBSchema.User.sequelizeOptions),
             alias: this.sequelize.define<DBSchema.Alias.Instance>("Alias", DBSchema.Alias.sequelizeDefinition, DBSchema.Alias.sequelizeOptions),
             balanceChangeAuthor: this.sequelize.define<DBSchema.BalanceChangeAuthor.Instance>("BalanceChangeAuthor", DBSchema.BalanceChangeAuthor.sequelizeDefinition, DBSchema.BalanceChangeAuthor.sequelizeOptions),
-            balanceChange: this.sequelize.define<DBSchema.BalanceChange.Instance>("BalanceChange", DBSchema.BalanceChange.sequelizeDefinition),
+            balanceChange: this.sequelize.define<DBSchema.BalanceChange.Instance>("BalanceChange", DBSchema.BalanceChange.sequelizeDefinition, DBSchema.BalanceChange.sequelizeOptions),
             balanceChangeUnitDef: this.sequelize.define<DBSchema.BalanceChangeUnitDef.Instance>("BalanceChangeUnitDef", DBSchema.BalanceChangeUnitDef.sequelizeDefinition, DBSchema.BalanceChangeUnitDef.sequelizeOptions),
         };
 
@@ -140,6 +141,13 @@ export class Database {
             await this.schema.balanceChangeAuthor.sync({ alter: this.config.alterDbSchema });
             await this.schema.balanceChange.sync({ alter: this.config.alterDbSchema });
             await this.schema.balanceChangeUnitDef.sync({ alter: this.config.alterDbSchema });
+
+            // Altering a column's type makes Postgres drop its statistics, which leaves queries with bad plans
+            if (this.config.alterDbSchema) {
+                for (const model of Object.values(this.schema)) {
+                    await this.sequelize.query(`ANALYZE "${model.tableName}"`);
+                }
+            }
         }
 
         if (this.config.createSchemaDiagram) {

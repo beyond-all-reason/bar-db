@@ -5,7 +5,7 @@ import { paginateReplySchema, PaginateReplyType, paginationQuerySchema, Paginati
 import { PluginOptions } from "~/rest-api";
 const { JsonSchema7Strategy } = require('@alt3/sequelize-to-json-schemas');
 
-const plugin: FastifyPluginCallback<PluginOptions> = async function(app, { db, redis, schemaManager }) {
+const plugin: FastifyPluginCallback<PluginOptions> = async function(app, { db, schemaManager }) {
     const mapSchema = schemaManager.generate(db.schema.map, new JsonSchema7Strategy(), {
         excludeAssociations: ["Demos"]
     });

@@ -12,11 +12,8 @@ export interface BARDBConfig {
         alterDbSchema: boolean;
         syncModel: boolean;
         initMemoryStore: boolean;
+        statementTimeoutMs?: number;
     };
-    redis: {
-        host: string;
-        port: number;
-    }
     balanceChanges: {
         owner: string,
         repo: string,
@@ -46,6 +43,8 @@ export interface BARDBConfig {
     }
     mapsDir: string;
     demosDir: string;
+    /** Where the processor writes the cached users and maps lists that /cached-users and /cached-maps serve */
+    memoryStoreDir: string;
     objectStorage?: {
         authUrl: string;
         containerUrl: string;
@@ -71,10 +70,6 @@ export const defaultBARDBConfig: BARDBConfig = {
         syncModel: true,
         initMemoryStore: true,
     },
-    redis: {
-        host: "localhost",
-        port: 6379,
-    },
     balanceChanges: {
         owner: "beyond-all-reason",
         repo: "beyond-all-reason",
@@ -99,6 +94,7 @@ export const defaultBARDBConfig: BARDBConfig = {
     },
     mapsDir: "/var/www/maps",
     demosDir: "/var/www/demos",
+    memoryStoreDir: "memory-store",
     storeDemos: "internal",
     storeMaps: "internal",
     apiPort: 3001,
