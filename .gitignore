@@ -94,6 +94,7 @@ sw.*
 
 demos
 maps
+memory-store
 /start.sh
 /working-files
 /logs

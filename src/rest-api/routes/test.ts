@@ -8,7 +8,7 @@ enum Stuff {
     BIRD = "bird",
 }
 
-const plugin: FastifyPluginCallback<PluginOptions> = async function(app, { db, redis }) {
+const plugin: FastifyPluginCallback<PluginOptions> = async function(app, { db }) {
     app.route({
         method: "GET",
         url: "/test",

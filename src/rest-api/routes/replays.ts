@@ -1,5 +1,5 @@
 import {FastifyPluginCallback} from "fastify";
-import {AndOperator, FindAndCountOptions, Op, OrOperator, Sequelize, WhereAttributeHash} from "sequelize";
+import {FindOptions, Op, Sequelize, WhereAttributeHash} from "sequelize";
 
 import {DBSchema} from "~/model/db";
 import {PaginateReplyType} from "~/model/rest-api/pagination";
@@ -7,9 +7,9 @@ import {replaysQuerySchema, ReplaysQueryType} from "~/model/rest-api/replays";
 import {PluginOptions} from "~/rest-api";
 import {isTuple} from "~/utils/tuple-check";
 
-const plugin: FastifyPluginCallback<PluginOptions> = async function (app, {db, redis, schemaManager}) {
-    const playerNameToUserIdsMap: { [username: string]: number[] } = {};
+const MAX_OFFSET = 10000;
 
+const plugin: FastifyPluginCallback<PluginOptions> = async function (app, {db, schemaManager}) {
     app.route<{ Querystring: ReplaysQueryType; Reply: PaginateReplyType<DBSchema.Demo.Schema> }>({
         method: "GET",
         url: "/replays",
@@ -31,11 +31,23 @@ const plugin: FastifyPluginCallback<PluginOptions> = async function (app, {db, r
                 maps, players,
                 reported,
                 tsRange,
-                computeTotalResults,
             } = request.query;
 
-            const demoWhere: WhereAttributeHash<DBSchema.Demo.Schema> | AndOperator<DBSchema.Demo.Schema> | OrOperator<DBSchema.Demo.Schema> = {};
-            const mapWhere: WhereAttributeHash<DBSchema.SpringMap.Schema> | AndOperator<DBSchema.SpringMap.Schema> | OrOperator<DBSchema.SpringMap.Schema> = {};
+            // OFFSET makes Postgres read and discard every row before the page, so deep pages get slow
+            if ((page - 1) * limit >= MAX_OFFSET) {
+                throw app.httpErrors.badRequest(`Only the first ${MAX_OFFSET} results can be paged through, use the date filter to narrow down the search`);
+            }
+
+            // Unsupported filters are rejected, not ignored, so clients sending them notice instead of getting unfiltered results
+            if (tsRange !== undefined) {
+                throw app.httpErrors.badRequest("tsRange filter is no longer supported");
+            }
+
+            if (reported !== undefined) {
+                throw app.httpErrors.badRequest("reported filter is no longer supported");
+            }
+
+            const demoWhere: WhereAttributeHash<DBSchema.Demo.Instance> = {};
 
             if (preset !== undefined) {
                 demoWhere.preset = preset;
@@ -47,10 +59,6 @@ const plugin: FastifyPluginCallback<PluginOptions> = async function (app, {db, r
 
             if (hasBots !== undefined) {
                 demoWhere.hasBots = hasBots;
-            }
-
-            if (reported !== undefined) {
-                demoWhere.reported = reported;
             }
 
             const dateRange = dateRangeStr?.map(str => new Date(str)).sort((a, b) => a.valueOf() - b.valueOf());
@@ -72,42 +80,37 @@ const plugin: FastifyPluginCallback<PluginOptions> = async function (app, {db, r
                 }
             }
 
-            const demoIds: string[][] = [];
-
-            if (tsRange) {
-                const tsRangeDemoIds = await getTrueSkillDemoIds(tsRange[0], tsRange[1]);
-                demoIds.push(tsRangeDemoIds);
-            }
-
             if (players) {
-                const playerDemoIds = await getPlayerDemoIds(players);
-                demoIds.push(playerDemoIds);
-            }
-
-            if (demoIds.length) {
-                demoWhere.id = {
-                    [Op.and]: demoIds.map((ids) => {
-                        return {[Op.in]: ids};
-                    })
-                };
+                demoWhere.id = {[Op.in]: await playerDemoIdsSubquery(players)};
             }
 
             if (maps) {
-                mapWhere.scriptName = {[Op.or]: maps};
+                // Constant map ids let Postgres use the (mapId, startTime) index for rare maps, which a condition on the
+                // joined Maps row doesn't
+                const mapIds = (await db.schema.map.findAll({
+                    attributes: ["id"],
+                    where: {
+                        scriptName: {
+                            [Op.in]: maps
+                        }
+                    },
+                    raw: true
+                })).map(map => map.id);
+
+                demoWhere.mapId = {[Op.in]: mapIds};
             }
 
-            const query: FindAndCountOptions<DBSchema.Demo.Schema> = {
+            const query: FindOptions<DBSchema.Demo.Schema> = {
                 offset: (page - 1) * limit,
                 limit,
                 attributes: ["id", "startTime", "durationMs"],
-                distinct: true,
                 where: demoWhere,
                 order: [["startTime", "DESC"]],
                 include: [
                     {
                         model: db.schema.map,
                         attributes: ["fileName", "scriptName"],
-                        where: mapWhere,
+                        required: true,
                     },
                     {
                         model: db.schema.allyTeam, // TODO: only include total player counts instead of objects
@@ -133,91 +136,49 @@ const plugin: FastifyPluginCallback<PluginOptions> = async function (app, {db, r
             };
 
             try {
-                let data, totalResults;
-                if (computeTotalResults) {
-                    ({count: totalResults, rows: data} = await db.schema.demo.findAndCountAll(query));
-                } else {
-                    data = await db.schema.demo.findAll(query);
-                    totalResults = -1;
-                }
-                return {totalResults, page, limit, data};
+                const data = await db.schema.demo.findAll(query);
+                // Counting all matches is too slow on large result sets, so the total is never computed
+                return {totalResults: -1, page, limit, data};
             } catch (err) {
                 console.log(err);
+                // 57014 = query_canceled, raised when the statement_timeout is hit
+                if ((err as { parent?: { code?: string } }).parent?.code === "57014") {
+                    throw app.httpErrors.serviceUnavailable("Search took too long, try narrowing it down");
+                }
                 throw err;
             }
         }
     });
 
-    async function getTrueSkillDemoIds(trueSkillMin: number, trueSkillMax: number) {
-        const foundDemos = await db.schema.demo.findAll({
+    async function playerDemoIdsSubquery(players: string[]) {
+        const users = await db.schema.user.findAll({
             attributes: ["id"],
-            include: [{
-                model: db.schema.allyTeam,
-                attributes: [],
-                include: [{
-                    model: db.schema.player,
-                    attributes: []
-                }]
-            }],
-            group: ["Demo.id"],
-            having: Sequelize.literal(`COUNT(*) = COUNT(CASE WHEN "AllyTeams->Players"."trueSkill" BETWEEN ${trueSkillMin} AND ${trueSkillMax} THEN 1 END)`)
-        });
-
-        return foundDemos.map(demo => demo.id);
-    }
-
-    async function getPlayerDemoIds(players: string[]) {
-        let userIds: number[] = [];
-        for (const name of players) {
-            const userIdsForPlayerName = await getUserIdsForPlayerName(name);
-            if (userIdsForPlayerName !== undefined) {
-                userIds.push(...userIdsForPlayerName);
-            }
-        }
-        userIds = Array.from(new Set(userIds));
-
-        const foundDemos = await db.schema.demo.findAll({
-            attributes: ["id"],
-            include: [{
-                model: db.schema.allyTeam,
-                attributes: [],
-                include: [{
-                    model: db.schema.player,
-                    attributes: [],
-                    right: true,
-                    where: {
-                        userId: {
-                            [Op.in]: userIds
-                        }
-                    }
-                }],
-                required: true
-            }],
-            group: ["Demo.id"],
-            having: Sequelize.literal(`COUNT(*) >= ${players.length}`)
-        });
-
-        return foundDemos.map(demo => demo.id);
-    }
-
-    async function getUserIdsForPlayerName(playerName: string): Promise<number[] | undefined> {
-        const userIds = playerNameToUserIdsMap[playerName];
-
-        if (userIds === undefined) {
-            const userLookupStr = await redis.get("users");
-            if (userLookupStr) {
-                const users = JSON.parse(userLookupStr) as Array<{ id: number, username: string, countryCode: string }>;
-                for (const user of users) {
-                    if (!playerNameToUserIdsMap[user.username]) {
-                        playerNameToUserIdsMap[user.username] = [];
-                    }
-                    playerNameToUserIdsMap[user.username].push(user.id);
+            where: {
+                username: {
+                    [Op.in]: players
                 }
-                return playerNameToUserIdsMap[playerName];
-            }
+            },
+            raw: true
+        });
+        const userIds = Array.from(new Set(users.map(user => user.id)));
+
+        if (userIds.length === 0) {
+            return [];
         }
 
-        return userIds;
+        if (!userIds.every(id => Number.isInteger(id))) {
+            throw new Error("Unexpected non-integer user id");
+        }
+
+        // A subquery, so the matching demo ids stay in Postgres
+        return Sequelize.literal(`(
+            SELECT "PlayerFilterAllyTeams"."demoId"
+            FROM "AllyTeams" AS "PlayerFilterAllyTeams"
+            INNER JOIN "Players" AS "PlayerFilterPlayers" ON "PlayerFilterAllyTeams"."id" = "PlayerFilterPlayers"."allyTeamId"
+            WHERE "PlayerFilterPlayers"."userId" IN (${userIds.join(", ")})
+            GROUP BY "PlayerFilterAllyTeams"."demoId"
+            HAVING COUNT(*) >= ${players.length}
+        )`);
     }
 };
 

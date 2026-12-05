@@ -1,9 +1,9 @@
-import Redis from "ioredis";
 import { Signal } from "jaz-ts-utils";
 import * as net from "net";
 import { SpringLobbyProtocolClient } from "sluts";
 
 import { BARDBConfig } from "~/bar-db-config";
+import { Database } from "~/database";
 import { Battle } from "~/model/rest-api/battle";
 import { Player } from "~/model/rest-api/player";
 import { SpadsBattleData } from "~/model/rest-api/spads";
@@ -20,16 +20,18 @@ export class LobbyService {
     public players: Players = {};
     public activeBattles: Battle<Player[]>[] = [];
 
-    protected redis: Redis;
+    protected db: Database;
+    protected mapFileNames = new Map<string, string | undefined>();
 
-    constructor(config: BARDBConfig["lobby"], redis: Redis) {
+    constructor(config: BARDBConfig["lobby"], db: Database) {
         this.config = config;
 
-        this.redis = redis;
+        this.db = db;
 
         this.lobbyClient = new SpringLobbyProtocolClient(this.config);
 
         setInterval(() => this.updateSpadsInfo(), 3000);
+        setInterval(() => this.loadMapFileNames(), 60000);
 
         process.on("SIGINT", async() => {
             await this.lobbyClient.disconnect(false);
@@ -41,6 +43,8 @@ export class LobbyService {
     }
 
     public async init() {
+        await this.loadMapFileNames();
+
         try {
             this.lobbyClient.onResponse("ADDUSER").add((data) => {
                 this.players[data.userName] = {
@@ -144,6 +148,15 @@ export class LobbyService {
         }
     }
 
+    protected async loadMapFileNames() {
+        try {
+            const maps = await this.db.schema.map.findAll({ attributes: ["scriptName", "fileName"], raw: true });
+            this.mapFileNames = new Map(maps.map(map => [map.scriptName, map.fileName]));
+        } catch (err) {
+            console.log(err);
+        }
+    }
+
     protected async updateActiveBattles() {
         try {
             const allBattles: Battle[] = Object.values(this.battles).map((battle) => {
@@ -156,12 +169,8 @@ export class LobbyService {
             });
 
             let activeBattles = allBattles.filter(battle => battle.players.length > 0);
-            const mapsStr = await this.redis.get("maps");
-            const maps = JSON.parse(mapsStr || "[]") as Array<{ id: string, scriptName: string, fileName: string }>;
-
-            activeBattles.forEach((battle, i) => {
-                const fileName = maps?.find(map => map.scriptName === battle.map)?.fileName;
-                battle.mapFileName = fileName;
+            activeBattles.forEach(battle => {
+                battle.mapFileName = this.mapFileNames.get(battle.map);
             });
 
             activeBattles = activeBattles.sort((a, b) => b.players.length - a.players.length);

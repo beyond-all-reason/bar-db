@@ -67,7 +67,7 @@ export class BARDB {
             sldbConfig: this.config.sldb
         });
 
-        this.demoProcessor.onDemoProcessed.add(() => {
+        this.demoProcessor.onUsersChanged.add(() => {
             this.memoryStore?.saveUsersToMemory();
         });
 
@@ -76,7 +76,7 @@ export class BARDB {
         }
 
         if (this.config.db.initMemoryStore) {
-            this.memoryStore = new MemoryStore(this.db, this.config.redis);
+            this.memoryStore = new MemoryStore(this.db, this.config.memoryStoreDir);
         }
     }
 

@@ -1,16 +1,14 @@
 import { FastifyPluginCallback } from "fastify";
-import { PluginOptions } from "~/rest-api";
 
-const plugin: FastifyPluginCallback<PluginOptions> = async function(app, { db, redis }) {
+import { PluginOptions } from "~/rest-api";
+import { sendMemoryStoreFile } from "~/rest-api/send-memory-store-file";
+
+const plugin: FastifyPluginCallback<PluginOptions> = async function(app, { config }) {
     app.route({
         method: "GET",
         url: "/cached-maps",
         handler: async (request, reply) => {
-            const maps = await redis.get("maps");
-
-            reply.header("Content-Type", "application/json");
-
-            return maps;
+            return sendMemoryStoreFile(app, request, reply, config.memoryStoreDir, "maps.json");
         },
     });
 };

@@ -27,27 +27,25 @@ Development
 ### Setup
 
 You need to install nodejs version 14: that's the version that is used at the
-moment. The service depends on PostgreSQL and Redis, so you need to have them
-installed and running. One of the easier ways to do that is to use docker:
+moment. The service depends on PostgreSQL, so you need to have it installed
+and running. One of the easier ways to do that is to use docker:
 
 ```
 docker run --name bar-db-postgres -e POSTGRES_PASSWORD=postgres -d postgres
-docker run --name bar-db-redis -d redis
 ```
 
 Then to cleanup or start again you can use standard docker commands `docker
-{stop|rm|start} bar-db-{redis|postgres}`.
+{stop|rm|start} bar-db-postgres`.
 
 Then, it's best if you setup the `config.json` file. You can copy the example
 file from `config.json.example` and edit it to your liking. See the file
 `src/bar-db-config.ts` for full list of options. Out of the box you might for
-sure need to update the IP address of the postgres and redis containers, you
-can get them with:
+sure need to update the IP address of the postgres container, you can get it
+with:
 
 ```
-$ docker inspect -f '{{range.NetworkSettings.Networks}}{{.IPAddress}}{{end}}' bar-db-{postgres,redis}
+$ docker inspect -f '{{range.NetworkSettings.Networks}}{{.IPAddress}}{{end}}' bar-db-postgres
 172.17.0.2
-172.17.0.3
 ```
 
 Notice that example config doesn't have credentials set for some of the

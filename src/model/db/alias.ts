@@ -24,5 +24,8 @@ export namespace Alias {
     };
 
     export const sequelizeOptions: ModelOptions = {
+        indexes: [
+            { name: "aliases_user_id_alias", fields: ["userId", "alias"] },
+        ]
     };
 }

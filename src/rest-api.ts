@@ -4,11 +4,10 @@ import fastifyCors from "fastify-cors";
 import fastifyRatelimit from "fastify-rate-limit";
 import fastifySensible from "fastify-sensible";
 import fastifyStatic from "fastify-static";
-import Redis from "ioredis";
 import * as path from "path";
 const { JsonSchemaManager } = require("@alt3/sequelize-to-json-schemas");
 
-import { BARDBConfig } from "~/bar-db-config";
+import { BARDBConfig, defaultBARDBConfig } from "~/bar-db-config";
 import { Database } from "~/database";
 import { LobbyService } from "~/rest-api/lobby-service";
 import { TeiserverService } from "~/rest-api/teiserver-service";
@@ -16,7 +15,6 @@ import { TeiserverService } from "~/rest-api/teiserver-service";
 export interface PluginOptions {
     config: BARDBConfig;
     db: Database;
-    redis: Redis;
     schemaManager: any;
     teiserverService?: TeiserverService,
     lobbyService: LobbyService
@@ -25,7 +23,6 @@ export interface PluginOptions {
 export class RestAPI {
     protected config: BARDBConfig;
     protected db: Database;
-    protected redis: Redis;
     protected fastify!: FastifyInstance;
     protected schemaManager: any;
     protected teiserverService?: TeiserverService;
@@ -37,19 +34,17 @@ export class RestAPI {
         this.config.db.syncModel = false;
         this.config.db.createSchemaDiagram = false;
         this.config.db.initMemoryStore = false;
+        // The slowest normal searches (first search for a very prolific player) take about 3 s
+        this.config.db.statementTimeoutMs = 10000;
+        this.config.memoryStoreDir = this.config.memoryStoreDir ?? defaultBARDBConfig.memoryStoreDir;
 
         this.db = new Database(config.db);
-
-        this.redis = new Redis({
-            host: config.redis.host,
-            port: config.redis.port,
-        });
 
         this.schemaManager = new JsonSchemaManager();
 
         this.teiserverService = new TeiserverService(this.config);
 
-        this.lobbyService = new LobbyService(config.lobby, this.redis);
+        this.lobbyService = new LobbyService(config.lobby, this.db);
     }
 
     public async init() {
@@ -74,7 +69,6 @@ export class RestAPI {
         this.fastify.register(fastifySensible);
 
         this.fastify.register(fastifyRatelimit, {
-            redis: this.redis,
             allowList: [
                 "127.0.0.1",
                 "0.0.0.0",
@@ -88,7 +82,6 @@ export class RestAPI {
         const pluginOptions: PluginOptions = {
             config: this.config,
             db: this.db,
-            redis: this.redis,
             schemaManager: this.schemaManager,
             teiserverService: this.teiserverService,
             lobbyService: this.lobbyService,

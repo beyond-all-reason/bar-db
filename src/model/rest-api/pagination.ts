@@ -1,8 +1,8 @@
 import { Static, TObject, TProperties, TSchema, Type } from '@sinclair/typebox';
 
 export const paginationQuerySchema = Type.Object({
-    page: Type.Number({ default: 1, min: 1,}),
-    limit: Type.Number({ default: 24, min: 1, max: 100 }),
+    page: Type.Integer({ default: 1, minimum: 1 }),
+    limit: Type.Integer({ default: 24, minimum: 1 }),
 });
 
 export type PaginationQueryType = Static<typeof paginationQuerySchema>;
